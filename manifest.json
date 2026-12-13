@@ -3,15 +3,33 @@
   "name": "Homer Downloader",
   "version": "1.0",
   "description": "Download X-Videos ;)",
-  "permissions": ["downloads", "offscreen"],
-  "host_permissions": ["https://tweeload.com/*", "<all_urls>"],
+  "permissions": [
+    "downloads",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://video.twimg.com/*"
+  ],
   "content_scripts": [
     {
       "matches": [
         "*://*.twitter.com/*",
         "*://*.x.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "media.js"
+      ],
+      "run_at": "document_end",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://*.twitter.com/*",
+        "*://*.x.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_end"
     }
   ],
@@ -20,5 +38,6 @@
   },
   "background": {
     "service_worker": "background.js"
-  }
+  },
+  "minimum_chrome_version": "116"
 }
