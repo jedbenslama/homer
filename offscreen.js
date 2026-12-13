@@ -1,11 +1,22 @@
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "CONVERT_MP4_TO_GIF") {
-    convertToGif(msg.dataUrl, msg.fps || 10, msg.quality || 10, msg.width || 0)
+    fetchAndConvert(msg.url)
       .then((gifDataUrl) => sendResponse({ gifDataUrl }))
       .catch((err) => sendResponse({ error: err.message }));
     return true;
   }
 });
+
+async function fetchAndConvert(url) {
+  const response = await fetch(url, { credentials: "omit", redirect: "error" });
+  if (!response.ok) throw new Error("Video request failed (" + response.status + ")");
+  const source = URL.createObjectURL(await response.blob());
+  try {
+    return await convertToGif(source, 10, 10, 0);
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
 
 async function convertToGif(mp4DataUrl, fps, quality, targetWidth) {
   const video = document.createElement("video");
@@ -46,20 +57,23 @@ async function convertToGif(mp4DataUrl, fps, quality, targetWidth) {
   const interval = 1 / fps;
   let currentTime = 0;
 
-  let seekResolve;
-  video.addEventListener("seeked", () => {
-    if (seekResolve) seekResolve();
-  });
-
-  while (currentTime <= duration) {
-    video.currentTime = currentTime;
-    await new Promise((r) => (seekResolve = r));
+  if (!Number.isFinite(duration) || duration <= 0) throw new Error("Invalid video duration");
+  while (currentTime < duration) {
+    if (currentTime > 0) {
+      await new Promise((resolve, reject) => {
+        const abort = new AbortController();
+        const options = { once: true, signal: abort.signal };
+        video.addEventListener("seeked", () => { abort.abort(); resolve(); }, options);
+        video.addEventListener("error", () => { abort.abort(); reject(new Error("Seek failed")); }, options);
+        video.currentTime = currentTime;
+      });
+    }
     ctx.drawImage(video, 0, 0, w, h);
-    encoder.addFrame(ctx);
+    if (!encoder.addFrame(ctx)) throw new Error("GIF frame encoding failed");
     currentTime += interval;
   }
 
-  encoder.finish();
+  if (!encoder.finish()) throw new Error("GIF encoding failed");
 
   const stream = encoder.stream();
   const bin = new Uint8Array(stream.bin);
